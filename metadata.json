@@ -1,0 +1,6 @@
+{
+  "name": "Antigravity Focus Queue",
+  "description": "Chrome Extension (MV3) and interactive Antigravity Web UI simulator for Focus Queue & Cross-Platform Smart Notifications.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

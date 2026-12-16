@@ -1,0 +1,78 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *, .theme-dark, .theme-dark *));
+
+@layer base {
+  :root,
+  body.theme-light {
+    --background: #ffffff;
+    --foreground: #0a0a0c;
+    --card: #ffffff;
+    --card-border: rgb(10 10 12 / 0.08);
+    --sidebar: #f7f7f8;
+    --border: rgb(10 10 12 / 0.08);
+    --muted: #f2f2f5;
+    --muted-foreground: #71717a;
+    --primary: #2f75c3;
+    --primary-foreground: #ffffff;
+    --warning: #ac830b;
+    --success: #58983f;
+    --error: #c93b3b;
+    color-scheme: light;
+  }
+
+  body.theme-dark,
+  body.dark {
+    --background: #191919;
+    --foreground: #cccccc;
+    --card: #1f1f1f;
+    --card-border: #262626;
+    --sidebar: #141414;
+    --border: #262626;
+    --muted: #242424;
+    --muted-foreground: #8a8a8a;
+    --primary: #007acc;
+    --primary-foreground: #ffffff;
+    --warning: #e8975f;
+    --success: #7aae66;
+    --error: #e06c75;
+    color-scheme: dark;
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    overflow: hidden;
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+}
+
+/* Custom subtle scrollbars matching Antigravity Web UI */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--muted-foreground) 25%, transparent);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--muted-foreground) 45%, transparent);
+}
