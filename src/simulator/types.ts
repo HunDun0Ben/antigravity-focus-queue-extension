@@ -1,6 +1,7 @@
 export type CascadeStatus = 'IDLE' | 'RUNNING' | 'BUSY' | 'CANCELING' | 'UNSPECIFIED';
-export type WaitingType = 'command' | 'file' | 'question' | 'interaction';
+export type WaitingType = 'command' | 'file' | 'question' | 'permission' | 'interaction';
 export type RequestNotifyMode = 'smart' | 'always' | 'off';
+export type FontSizePreset = 'compact' | 'normal' | 'large';
 
 export interface SimMessage {
   id: string;
@@ -69,6 +70,7 @@ export interface FocusQueueSettings {
   unreadBootstrapHours: number;
   verticalAnchor: VerticalAnchor;
   railMode: RailMode;
+  fontSize: FontSizePreset;
   manualCollapsed: boolean;
 }
 

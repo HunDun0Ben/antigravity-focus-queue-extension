@@ -16,6 +16,7 @@ import {
 import type { FocusQueueLayoutMetrics } from '../simulator/focusQueueMount';
 import type {
   FocusQueueSettings,
+  FontSizePreset,
   RailMode,
   RequestNotifyMode,
   VerticalAnchor
@@ -61,11 +62,16 @@ export function SimulatorControls({
   const [collapsed, setCollapsed] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
+  const stripWidthLabel =
+    settings.fontSize === 'compact' ? '156px' : settings.fontSize === 'large' ? '188px' : '172px';
+  const microWidthLabel =
+    settings.fontSize === 'compact' ? '38px' : settings.fontSize === 'large' ? '42px' : '40px';
+
   const stageLabel =
     metrics.mode === 'strip'
-      ? 'Strip 156px'
+      ? `Strip ${stripWidthLabel}`
       : metrics.mode === 'micro'
-        ? 'Micro 38px'
+        ? `Micro ${microWidthLabel}`
         : metrics.mode === 'ear'
           ? 'Edge Ear 26px'
           : 'Idle';
@@ -137,6 +143,26 @@ export function SimulatorControls({
               <option value="top">Top (12vh)</option>
               <option value="middle">Middle (38vh)</option>
               <option value="lower">Lower (52vh)</option>
+            </select>
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <span>Font size</span>
+            <select
+              value={settings.fontSize}
+              onChange={(e) =>
+                onUpdateSettings({ fontSize: e.target.value as FontSizePreset })
+              }
+              className="rounded-md border px-2 py-1 text-xs outline-none"
+              style={{
+                backgroundColor: 'var(--sidebar)',
+                borderColor: 'var(--border)',
+                color: 'var(--foreground)'
+              }}
+            >
+              <option value="compact">Compact (13px)</option>
+              <option value="normal">Normal (14px)</option>
+              <option value="large">Large (15.5px)</option>
             </select>
           </div>
 

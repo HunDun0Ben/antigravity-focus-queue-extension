@@ -3,8 +3,8 @@
  *
  * Strictly fingerprints Antigravity Web UI before mounting a calm, 3-stage hybrid
  * Shadow DOM Focus Queue locked to a consistent visual-center vertical anchor:
- *   - Wide (>= 188px): 156px borderless margin strip (card border fades in on hover)
- *   - Medium (64..187px or Micro mode): 38px micro icon-dot rail (hover expands leftward to 168px list)
+ *   - Wide (>= preset wideMinRightPx): Borderless margin strip (card border fades in on hover)
+ *   - Medium (64..wideMinRightPx-1 or Micro mode): Micro icon-dot rail (hover expands leftward)
  *   - Narrow / Aux open / Collapsed (< 64px): 26px edge-docked vertical ear at the exact same vertical anchor
  */
 
@@ -16,10 +16,54 @@
   const EXT_SOURCE = 'AGY_FOCUS_EXT';
   const SETTINGS_KEY = 'agy_focus_settings_v1';
   const DETECT_TIMEOUT_MS = 10000;
-  const WIDE_MIN_RIGHT_PX = 188;
   const MEDIUM_MIN_RIGHT_PX = 64;
   const HOVER_CLOSE_DELAY_MS = 180;
   const TITLE_PREFIX_RE = /^\[(?:!\d+(?:\s*·\s*✓\d+)?|✓\d+)\]\s*/;
+
+  const FONT_PRESETS = {
+    compact: {
+      rowFont: '13px',
+      rowHeight: '28px',
+      metaFont: '11.5px',
+      tipTitle: '13.5px',
+      tipMeta: '12px',
+      earFont: '11.5px',
+      stripWidth: '156px',
+      drawerWidth: '172px',
+      microWidth: '38px',
+      iconSize: 12,
+      microIconSize: 13,
+      wideMinRightPx: 188
+    },
+    normal: {
+      rowFont: '14px',
+      rowHeight: '31px',
+      metaFont: '12.5px',
+      tipTitle: '14.5px',
+      tipMeta: '12.5px',
+      earFont: '12px',
+      stripWidth: '172px',
+      drawerWidth: '188px',
+      microWidth: '40px',
+      iconSize: 13,
+      microIconSize: 14,
+      wideMinRightPx: 204
+    },
+    large: {
+      rowFont: '15.5px',
+      rowHeight: '34px',
+      metaFont: '13px',
+      tipTitle: '16px',
+      tipMeta: '13px',
+      earFont: '12.5px',
+      stripWidth: '188px',
+      drawerWidth: '204px',
+      microWidth: '42px',
+      iconSize: 14,
+      microIconSize: 15,
+      wideMinRightPx: 220
+    }
+  };
 
   const DEFAULT_SETTINGS = {
     notifyOnCompleted: true,
@@ -29,6 +73,7 @@
     unreadBootstrapHours: 2,
     verticalAnchor: 'middle',
     railMode: 'auto',
+    fontSize: 'normal',
     mockMode: false,
     manualCollapsed: false
   };
@@ -100,6 +145,24 @@
   let isUpdatingTitle = false;
   let cleanBaseTitle = stripTitlePrefix(document.title);
 
+  function getFontPreset() {
+    return FONT_PRESETS[settings.fontSize] || FONT_PRESETS.normal;
+  }
+
+  function applyFontTokens() {
+    if (!hostEl) return;
+    const p = getFontPreset();
+    hostEl.style.setProperty('--fq-row-font', p.rowFont);
+    hostEl.style.setProperty('--fq-row-h', p.rowHeight);
+    hostEl.style.setProperty('--fq-meta-font', p.metaFont);
+    hostEl.style.setProperty('--fq-tip-title', p.tipTitle);
+    hostEl.style.setProperty('--fq-tip-meta', p.tipMeta);
+    hostEl.style.setProperty('--fq-ear-font', p.earFont);
+    hostEl.style.setProperty('--fq-strip-w', p.stripWidth);
+    hostEl.style.setProperty('--fq-drawer-w', p.drawerWidth);
+    hostEl.style.setProperty('--fq-micro-w', p.microWidth);
+  }
+
   function isAntigravityDom() {
     if (document.querySelector('[data-testid="sidebar-navigation-items"]')) return true;
     if (document.querySelector('div[role="navigation"][aria-label="Sidebar"]')) return true;
@@ -144,7 +207,7 @@
   }
 
   function getTypeIconSvg(type, size) {
-    const px = size || 12;
+    const px = size || getFontPreset().iconSize;
     switch (type) {
       case 'command':
         return `<svg viewBox="0 0 16 16" width="${px}" height="${px}" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 5 7 8 4 11"></polyline><line x1="8.5" y1="11" x2="12.5" y2="11"></line></svg>`;
@@ -152,9 +215,28 @@
         return `<svg viewBox="0 0 16 16" width="${px}" height="${px}" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2H4.5A1.5 1.5 0 0 0 3 3.5v9A1.5 1.5 0 0 0 4.5 14h7a1.5 1.5 0 0 0 1.5-1.5V5.5L9.5 2Z"></path><polyline points="9.5 2 9.5 5.5 13 5.5"></polyline></svg>`;
       case 'question':
         return `<svg viewBox="0 0 16 16" width="${px}" height="${px}" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"></circle><path d="M6.4 6.2a1.7 1.7 0 0 1 3.3.55c0 1.15-1.7 1.45-1.7 2.4"></path><circle cx="8" cy="11.5" r="0.65" fill="currentColor" stroke="none"></circle></svg>`;
+      case 'permission':
+      case 'url':
+        return `<svg viewBox="0 0 16 16" width="${px}" height="${px}" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"></rect><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"></path></svg>`;
       default:
         return `<svg viewBox="0 0 16 16" width="${px}" height="${px}" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"></circle><line x1="8" y1="5" x2="8" y2="8.5"></line><circle cx="8" cy="11.2" r="0.65" fill="currentColor" stroke="none"></circle></svg>`;
     }
+  }
+
+  function refineWaitingClassification(record) {
+    if (!record || !record.isPending) return record;
+    const type = record.waitingType;
+    if (type === 'command' || type === 'file' || type === 'question' || type === 'permission') {
+      return record;
+    }
+    const hint = `${record.waitingLabel || ''} ${record.waitingDetail || ''} ${record.title || ''}`.toLowerCase();
+    if (/\b(url|https?:\/\/|read_url|fetch|web\s?page)\b/i.test(hint)) {
+      return { ...record, waitingType: 'permission', waitingLabel: 'URL permission' };
+    }
+    if (/\b(allow|permission|approve|authorize)\b/i.test(hint)) {
+      return { ...record, waitingType: 'permission', waitingLabel: 'Permission required' };
+    }
+    return record;
   }
 
   function getVerticalAnchorTopCss() {
@@ -179,8 +261,18 @@
     if (settings.railMode === 'expanded') {
       return 'strip';
     }
-    // Auto (3-Stage Hybrid)
-    return availableRightPx >= WIDE_MIN_RIGHT_PX ? 'strip' : 'micro';
+    return availableRightPx >= getFontPreset().wideMinRightPx ? 'strip' : 'micro';
+  }
+
+  function sendRuntimeMessageSafe(message) {
+    if (!chrome || !chrome.runtime || !chrome.runtime.sendMessage) return;
+    try {
+      chrome.runtime.sendMessage(message, () => {
+        void chrome.runtime.lastError;
+      });
+    } catch {
+      // Ignore invalidated extension context
+    }
   }
 
   function buildMockRecords() {
@@ -203,15 +295,15 @@
       },
       {
         cascadeId: 'mock-req-2',
-        title: 'Update OAuth callback CORS policy',
+        title: 'Allow reading this URL?',
         projectLabel: 'auth-gateway',
         status: 'IDLE',
         isPending: true,
         isRunning: false,
         waitingCount: 1,
-        waitingType: 'file',
-        waitingLabel: 'File permission',
-        waitingDetail: 'src/middleware/cors.ts',
+        waitingType: 'permission',
+        waitingLabel: 'URL permission',
+        waitingDetail: 'https://docs.antigravity.google/api/cascades',
         lastModifiedMs: now - 110_000,
         lastUserViewMs: now - 400_000,
         markedAsUnread: true
@@ -327,8 +419,6 @@
   }
 
   function dispatchNotification(record, kind) {
-    if (!chrome || !chrome.runtime || !chrome.runtime.sendMessage) return;
-
     const isRequest = kind === 'request';
     const title = isRequest
       ? `${record.waitingLabel || 'Action required'} · ${record.title}`
@@ -339,38 +429,31 @@
         ? `Finished in ${record.projectLabel}. Click to review.`
         : 'Background agent finished. Click to review.';
 
-    try {
-      chrome.runtime.sendMessage({
-        type: 'AGY_NOTIFY',
-        payload: {
-          cascadeId: record.cascadeId,
-          kind,
-          title,
-          message,
-          contextMessage: record.projectLabel || 'Antigravity',
-          origin: window.location.origin
-        }
-      });
-    } catch {
-      // Extension context may have been invalidated during reload
-    }
+    sendRuntimeMessageSafe({
+      type: 'AGY_NOTIFY',
+      payload: {
+        cascadeId: record.cascadeId,
+        kind,
+        title,
+        message,
+        contextMessage: record.projectLabel || 'Antigravity',
+        origin: window.location.origin
+      }
+    });
   }
 
   function clearNotificationsForCascade(cascadeId) {
-    if (!cascadeId || !chrome || !chrome.runtime || !chrome.runtime.sendMessage) return;
-    try {
-      chrome.runtime.sendMessage({
-        type: 'AGY_CLEAR_CASCADE_NOTIFICATIONS',
-        cascadeId
-      });
-    } catch {
-      // Ignore
-    }
+    if (!cascadeId) return;
+    sendRuntimeMessageSafe({
+      type: 'AGY_CLEAR_CASCADE_NOTIFICATIONS',
+      cascadeId
+    });
   }
 
-  function processSnapshot(summaries) {
-    if (!Array.isArray(summaries)) return;
+  function processSnapshot(rawSummaries) {
+    if (!Array.isArray(rawSummaries)) return;
 
+    const summaries = rawSummaries.map(refineWaitingClassification);
     const nextMap = new Map();
     for (const item of summaries) {
       if (item && item.cascadeId) {
@@ -542,7 +625,6 @@
     const stage = getEffectiveStage();
     hostEl.style.top = getVerticalAnchorTopCss();
     if (stage === 'ear') {
-      // Flush against the right edge of conversation-view (never jumps to top-right)
       hostEl.style.right = `${Math.max(0, convRightInsetPx)}px`;
     } else {
       hostEl.style.right = `${Math.max(10, convRightInsetPx + 12)}px`;
@@ -687,7 +769,7 @@
         all: initial;
         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
         color: var(--foreground);
-        font-size: 13px;
+        font-size: var(--fq-row-font, 14px);
         line-height: 1.3;
         -webkit-font-smoothing: antialiased;
       }
@@ -701,12 +783,9 @@
         pointer-events: auto;
       }
 
-      /* =====================================================
-         Stage 1: Option 1 Borderless Margin Strip (156px)
-         Transparent at rest; gently reveals card on hover
-         ===================================================== */
+      /* Stage 1: Borderless Margin Strip */
       .fq-strip {
-        width: 156px;
+        width: var(--fq-strip-w, 172px);
         background: transparent;
         border: 1px solid transparent;
         border-radius: 10px;
@@ -738,14 +817,13 @@
         box-shadow: 0 6px 22px rgba(0, 0, 0, 0.42);
       }
 
-      /* Top compact summary row (● 2 · ✓ 2) — replaces Focus + section headers */
       .fq-summary {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        height: 20px;
+        height: 22px;
         padding: 0 5px 2px;
-        font-size: 11.5px;
+        font-size: var(--fq-meta-font, 12.5px);
         font-weight: 600;
         color: var(--muted-foreground);
         font-variant-numeric: tabular-nums;
@@ -771,7 +849,7 @@
       .fq-check-glyph {
         color: var(--success);
         font-weight: 700;
-        font-size: 11px;
+        font-size: 11.5px;
       }
 
       .fq-summary-actions {
@@ -793,20 +871,24 @@
         justify-content: center;
         cursor: pointer;
         padding: 0;
+        flex-shrink: 0;
         transition: opacity 140ms ease, background-color 140ms ease, color 140ms ease;
       }
 
-      .fq-strip .fq-collapse-hover {
+      .fq-strip .fq-collapse-hover,
+      .fq-row .fq-row-inline-action {
         opacity: 0;
       }
 
       .fq-strip:hover .fq-collapse-hover,
-      .fq-strip:focus-within .fq-collapse-hover {
+      .fq-strip:focus-within .fq-collapse-hover,
+      .fq-row:hover .fq-row-inline-action,
+      .fq-row:focus-within .fq-row-inline-action {
         opacity: 1;
       }
 
       .fq-icon-btn:hover {
-        background: var(--muted);
+        background: color-mix(in srgb, var(--foreground) 10%, transparent);
         color: var(--foreground);
       }
 
@@ -828,14 +910,14 @@
         align-items: center;
         gap: 6px;
         width: 100%;
-        height: 28px;
+        height: var(--fq-row-h, 31px);
         padding: 0 5px;
         border: none;
         border-radius: 6px;
         background: transparent;
         color: var(--foreground);
         font-family: inherit;
-        font-size: 13px;
+        font-size: var(--fq-row-font, 14px);
         line-height: 1.3;
         text-align: left;
         cursor: pointer;
@@ -892,9 +974,16 @@
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-        font-size: 13px;
+        font-size: var(--fq-row-font, 14px);
         font-weight: 500;
         line-height: 1.3;
+      }
+
+      .fq-row-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 1px;
+        flex-shrink: 0;
       }
 
       .fq-dismiss {
@@ -902,8 +991,8 @@
         border: none;
         background: transparent;
         color: var(--muted-foreground);
-        width: 18px;
-        height: 18px;
+        width: 19px;
+        height: 19px;
         border-radius: 4px;
         display: inline-flex;
         align-items: center;
@@ -933,7 +1022,7 @@
         background: transparent;
         color: var(--muted-foreground);
         font-family: inherit;
-        font-size: 11.5px;
+        font-size: var(--fq-meta-font, 12.5px);
         font-weight: 500;
         text-align: left;
         padding: 3px 6px;
@@ -949,19 +1038,16 @@
 
       .fq-footer {
         padding: 4px 5px 1px;
-        font-size: 11.5px;
+        font-size: var(--fq-meta-font, 12.5px);
         color: var(--muted-foreground);
         font-variant-numeric: tabular-nums;
         display: flex;
         align-items: center;
       }
 
-      /* =====================================================
-         Stage 2: Option 3 Micro Icon-Dot Rail (38px)
-         Expands in-place leftward on hover into 168px drawer
-         ===================================================== */
+      /* Stage 2: Micro Icon-Dot Rail */
       .fq-micro {
-        width: 38px;
+        width: var(--fq-micro-w, 40px);
         padding: 6px 4px;
         border-radius: 10px;
         display: flex;
@@ -978,8 +1064,8 @@
       }
 
       .fq-micro-pill {
-        width: 28px;
-        height: 26px;
+        width: 30px;
+        height: 28px;
         border-radius: 7px;
         display: inline-flex;
         align-items: center;
@@ -995,7 +1081,7 @@
       }
 
       .fq-micro-pill.is-done {
-        height: 22px;
+        height: 24px;
         background: color-mix(in srgb, var(--success) 12%, transparent);
         color: var(--success);
       }
@@ -1005,7 +1091,7 @@
       }
 
       .fq-micro-more {
-        font-size: 10.5px;
+        font-size: 11px;
         font-weight: 600;
         color: var(--muted-foreground);
         font-variant-numeric: tabular-nums;
@@ -1020,17 +1106,14 @@
       }
 
       .fq-micro-run {
-        font-size: 11px;
+        font-size: 11.5px;
         font-weight: 500;
         color: var(--muted-foreground);
         font-variant-numeric: tabular-nums;
         padding-top: 2px;
       }
 
-      /* =====================================================
-         Stage 3: Edge-Docked Vertical Ear (26px)
-         Flush to right edge at the exact same vertical anchor
-         ===================================================== */
+      /* Stage 3: Edge-Docked Vertical Ear */
       .fq-ear {
         appearance: none;
         width: 26px;
@@ -1043,7 +1126,7 @@
         border-right: none;
         color: var(--foreground);
         font-family: inherit;
-        font-size: 11.5px;
+        font-size: var(--fq-ear-font, 12px);
         font-weight: 600;
         font-variant-numeric: tabular-nums;
         cursor: pointer;
@@ -1069,20 +1152,17 @@
       }
 
       .fq-ear-run {
-        font-size: 10.5px;
+        font-size: 11px;
         font-weight: 500;
         color: var(--muted-foreground);
       }
 
-      /* =====================================================
-         Shared Floating Expanded Drawer (168px)
-         Expands in-place horizontally at top: 0 (zero top-jump)
-         ===================================================== */
+      /* Shared Floating Expanded Drawer */
       .fq-drawer {
         position: absolute;
         top: 0;
         right: 0;
-        width: 168px;
+        width: var(--fq-drawer-w, 188px);
         background: color-mix(in srgb, var(--card) 97%, transparent);
         backdrop-filter: blur(10px);
         -webkit-backdrop-filter: blur(10px);
@@ -1105,7 +1185,6 @@
         right: 30px;
       }
 
-      /* Invisible hover bridge between ear and drawer so cursor crossing never flickers */
       .fq-root.stage-ear .fq-drawer::after {
         content: '';
         position: absolute;
@@ -1121,12 +1200,10 @@
         pointer-events: auto;
       }
 
-      /* =====================================================
-         Left Hover Detail Popover (13.5px title, 12px metadata)
-         ===================================================== */
+      /* Left Hover Detail Popover */
       .fq-tooltip {
         position: fixed;
-        width: 260px;
+        width: 272px;
         background: var(--card);
         color: var(--foreground);
         border: 1px solid var(--card-border, var(--border));
@@ -1145,7 +1222,7 @@
       }
 
       .fq-tip-title {
-        font-size: 13.5px;
+        font-size: var(--fq-tip-title, 14.5px);
         font-weight: 600;
         line-height: 1.35;
         color: var(--foreground);
@@ -1153,7 +1230,7 @@
       }
 
       .fq-tip-meta {
-        font-size: 12px;
+        font-size: var(--fq-tip-meta, 12.5px);
         color: var(--muted-foreground);
         display: flex;
         align-items: center;
@@ -1163,7 +1240,7 @@
       }
 
       .fq-tip-reason {
-        font-size: 12px;
+        font-size: var(--fq-tip-meta, 12.5px);
         font-weight: 500;
         color: var(--warning);
         display: flex;
@@ -1173,7 +1250,7 @@
 
       .fq-tip-detail {
         font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-        font-size: 11px;
+        font-size: 11.5px;
         color: var(--muted-foreground);
         background: var(--muted);
         border-radius: 5px;
@@ -1194,6 +1271,7 @@
     shadowRoot.appendChild(containerEl);
     shadowRoot.appendChild(tooltipEl);
     document.body.appendChild(hostEl);
+    applyFontTokens();
 
     document.addEventListener('click', (e) => {
       if (!drawerPinnedOpen) return;
@@ -1216,15 +1294,17 @@
 
   function showHoverTooltip(record, rowEl) {
     if (!tooltipEl || !record || !rowEl) return;
+    const preset = getFontPreset();
 
     const metaParts = [];
     if (record.projectLabel) metaParts.push(escapeHtml(record.projectLabel));
     metaParts.push(escapeHtml(formatRelativeTime(record.lastModifiedMs)));
 
     const reasonHtml = record.isPending
-      ? `<div class="fq-tip-reason">${getTypeIconSvg(record.waitingType, 12)}<span>${escapeHtml(
-          record.waitingLabel || 'Action required'
-        )}</span></div>`
+      ? `<div class="fq-tip-reason">${getTypeIconSvg(
+          record.waitingType,
+          preset.iconSize
+        )}<span>${escapeHtml(record.waitingLabel || 'Action required')}</span></div>`
       : '';
 
     const detailHtml =
@@ -1242,9 +1322,9 @@
     tooltipEl.classList.add('is-visible');
 
     const rowRect = rowEl.getBoundingClientRect();
-    const tipWidth = 260;
+    const tipWidth = 272;
     const leftPos = Math.max(12, rowRect.left - tipWidth - 10);
-    const maxTop = Math.max(12, window.innerHeight - 140);
+    const maxTop = Math.max(12, window.innerHeight - 150);
     const topPos = Math.min(maxTop, Math.max(12, rowRect.top - 4));
 
     tooltipEl.style.left = `${Math.round(leftPos)}px`;
@@ -1257,26 +1337,50 @@
     }
   }
 
-  function buildRowsHtml(kind, items) {
+  function buildStageActionButtonHtml(stage, extraClass) {
+    const canRestoreDesktop =
+      stage === 'ear' && settings.manualCollapsed && availableRightPx >= MEDIUM_MIN_RIGHT_PX;
+    const cls = extraClass ? ` ${extraClass}` : '';
+
+    if (canRestoreDesktop) {
+      return `<button type="button" class="fq-icon-btn${cls}" data-action="expand-rail" title="Restore margin rail" aria-label="Restore margin rail">
+        <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><polyline points="10 4 6 8 10 12"></polyline></svg>
+      </button>`;
+    }
+    if (stage === 'ear') {
+      return `<button type="button" class="fq-icon-btn${cls}" data-action="close-drawer" title="Close" aria-label="Close">×</button>`;
+    }
+    return `<button type="button" class="fq-icon-btn${cls}" data-action="collapse-rail" title="Dock to right edge" aria-label="Dock to right edge">
+      <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><line x1="4" y1="8" x2="12" y2="8"></line></svg>
+    </button>`;
+  }
+
+  function buildRowsHtml(kind, items, inlineActionHtml) {
     if (!items.length) return '';
     const isReq = kind === 'requests';
+    const preset = getFontPreset();
     const maxCap = Math.max(2, Math.min(6, Number(settings.maxVisiblePerSection) || 3));
     const isExpanded = Boolean(expandedSections[kind]);
     const visible = isExpanded ? items : items.slice(0, maxCap);
     const hiddenCount = items.length - visible.length;
 
     const rowsHtml = visible
-      .map((item) => {
+      .map((item, idx) => {
         const activeClass = currentCascadeId === item.cascadeId ? ' is-active' : '';
         const dotClass = isReq ? 'is-request' : 'is-completed';
         const iconHtml = isReq
-          ? `<span class="fq-type-icon">${getTypeIconSvg(item.waitingType, 12)}</span>`
+          ? `<span class="fq-type-icon">${getTypeIconSvg(item.waitingType, preset.iconSize)}</span>`
           : '';
         const dismissHtml = !isReq
           ? `<button type="button" class="fq-dismiss" data-dismiss="${escapeHtml(
               item.cascadeId
             )}" aria-label="Dismiss completed task" title="Dismiss">×</button>`
           : '';
+        const rowCollapseHtml = idx === 0 && inlineActionHtml ? inlineActionHtml : '';
+        const actionsWrap =
+          dismissHtml || rowCollapseHtml
+            ? `<span class="fq-row-actions">${dismissHtml}${rowCollapseHtml}</span>`
+            : '';
 
         return `
           <div class="fq-row${activeClass}" role="button" tabindex="0" data-cascade-id="${escapeHtml(
@@ -1285,7 +1389,7 @@
             <span class="fq-dot ${dotClass}" aria-hidden="true"></span>
             ${iconHtml}
             <span class="fq-row-title">${escapeHtml(item.title)}</span>
-            ${dismissHtml}
+            ${actionsWrap}
           </div>
         `;
       })
@@ -1302,53 +1406,62 @@
   }
 
   function buildOption1InnerHtml(requests, completed, runningCount, stage) {
-    const segs = [];
-    if (requests.length > 0) {
-      segs.push(
-        `<span class="fq-count-seg"><span class="fq-dot is-request" aria-hidden="true"></span><span>${requests.length}</span></span>`
+    const totalItems = requests.length + completed.length;
+    const showSummaryRow = totalItems >= 2 || (totalItems === 0 && runningCount > 0);
+
+    let summaryHtml = '';
+    let inlineReqAction = '';
+    let inlineCompAction = '';
+
+    if (showSummaryRow) {
+      const segs = [];
+      if (requests.length > 0) {
+        segs.push(
+          `<span class="fq-count-seg"><span class="fq-dot is-request" aria-hidden="true"></span><span>${requests.length}</span></span>`
+        );
+      }
+      if (completed.length > 0) {
+        segs.push(
+          `<span class="fq-count-seg"><span class="fq-check-glyph" aria-hidden="true">✓</span><span>${completed.length}</span></span>`
+        );
+      }
+      if (segs.length === 0 && runningCount > 0) {
+        segs.push(`<span class="fq-count-seg">${runningCount} running</span>`);
+      }
+
+      const actionBtn = buildStageActionButtonHtml(
+        stage,
+        stage === 'strip' ? 'fq-collapse-hover' : ''
       );
-    }
-    if (completed.length > 0) {
-      segs.push(
-        `<span class="fq-count-seg"><span class="fq-check-glyph" aria-hidden="true">✓</span><span>${completed.length}</span></span>`
-      );
-    }
-    if (segs.length === 0 && runningCount > 0) {
-      segs.push(`<span class="fq-count-seg">${runningCount} running</span>`);
+
+      summaryHtml = `
+        <div class="fq-summary">
+          <span class="fq-summary-counts">${segs.join(
+            '<span class="fq-count-sep" aria-hidden="true">·</span>'
+          )}</span>
+          <span class="fq-summary-actions">${actionBtn}</span>
+        </div>
+      `;
+    } else if (totalItems === 1) {
+      // Single-item queue: hide redundant top counter row and reveal collapse/restore on row hover
+      const inlineBtn = buildStageActionButtonHtml(stage, 'fq-row-inline-action');
+      if (requests.length === 1) {
+        inlineReqAction = inlineBtn;
+      } else {
+        inlineCompAction = inlineBtn;
+      }
     }
 
-    const canRestoreDesktop =
-      stage === 'ear' && settings.manualCollapsed && availableRightPx >= MEDIUM_MIN_RIGHT_PX;
-
-    let actionBtn = '';
-    if (canRestoreDesktop) {
-      actionBtn = `<button type="button" class="fq-icon-btn" data-action="expand-rail" title="Restore margin rail" aria-label="Restore margin rail">
-        <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><polyline points="10 4 6 8 10 12"></polyline></svg>
-      </button>`;
-    } else if (stage === 'ear') {
-      actionBtn = `<button type="button" class="fq-icon-btn" data-action="close-drawer" title="Close" aria-label="Close">×</button>`;
-    } else {
-      const hoverCls = stage === 'strip' ? ' fq-collapse-hover' : '';
-      actionBtn = `<button type="button" class="fq-icon-btn${hoverCls}" data-action="collapse-rail" title="Dock to right edge" aria-label="Dock to right edge">
-        <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><line x1="4" y1="8" x2="12" y2="8"></line></svg>
-      </button>`;
-    }
-
-    const reqHtml = buildRowsHtml('requests', requests);
-    const compHtml = buildRowsHtml('completed', completed);
+    const reqHtml = buildRowsHtml('requests', requests, inlineReqAction);
+    const compHtml = buildRowsHtml('completed', completed, inlineCompAction);
     const dividerHtml = reqHtml && compHtml ? '<div class="fq-divider"></div>' : '';
     const footerHtml =
-      runningCount > 0 && (requests.length > 0 || completed.length > 0)
+      runningCount > 0 && totalItems > 0
         ? `<div class="fq-footer"><span>${runningCount} running</span></div>`
         : '';
 
     return `
-      <div class="fq-summary">
-        <span class="fq-summary-counts">${segs.join(
-          '<span class="fq-count-sep" aria-hidden="true">·</span>'
-        )}</span>
-        <span class="fq-summary-actions">${actionBtn}</span>
-      </div>
+      ${summaryHtml}
       ${reqHtml}
       ${dividerHtml}
       ${compHtml}
@@ -1357,6 +1470,7 @@
   }
 
   function buildMicroTriggerHtml(requests, completed, runningCount) {
+    const preset = getFontPreset();
     const maxCap = Math.max(2, Math.min(6, Number(settings.maxVisiblePerSection) || 3));
     const visReq = requests.slice(0, maxCap);
     const hiddenReq = requests.length - visReq.length;
@@ -1368,7 +1482,7 @@
         const activeCls = currentCascadeId === item.cascadeId ? ' is-active' : '';
         return `<span class="fq-micro-pill is-req${activeCls}" title="${escapeHtml(
           item.title
-        )}">${getTypeIconSvg(item.waitingType, 13)}</span>`;
+        )}">${getTypeIconSvg(item.waitingType, preset.microIconSize)}</span>`;
       })
       .join('');
 
@@ -1384,8 +1498,8 @@
       .join('');
 
     const compMore = hiddenComp > 0 ? `<span class="fq-micro-more">+${hiddenComp}</span>` : '';
-
-    const divider = requests.length > 0 && completed.length > 0 ? '<div class="fq-micro-div"></div>' : '';
+    const divider =
+      requests.length > 0 && completed.length > 0 ? '<div class="fq-micro-div"></div>' : '';
     const runHtml =
       runningCount > 0
         ? `<span class="fq-micro-run" title="${runningCount} running">${runningCount}</span>`
@@ -1443,6 +1557,7 @@
 
     const stage = getEffectiveStage();
     lastEffectiveStage = stage;
+    applyFontTokens();
     updateHostPosition();
 
     const isOpen = drawerHoverOpen || drawerPinnedOpen;
@@ -1476,7 +1591,6 @@
   function bindRenderedEvents(recordsMap, stage) {
     if (!containerEl) return;
 
-    // Hover expansion linkage for Stage 2 (Micro) and Stage 3 (Ear)
     if (stage === 'micro' || stage === 'ear') {
       containerEl.onmouseenter = () => openDrawerOnHover();
       containerEl.onmouseleave = () => scheduleDrawerHoverClose();
@@ -1540,7 +1654,9 @@
       const record = recordsMap.get(cid);
 
       row.addEventListener('click', (e) => {
-        if (e.target && e.target.closest && e.target.closest('[data-dismiss]')) return;
+        if (e.target && e.target.closest && e.target.closest('[data-dismiss], [data-action]')) {
+          return;
+        }
         e.stopPropagation();
         navigateToCascade(cid, sec);
       });
@@ -1658,7 +1774,8 @@
         }
         drawerHoverOpen = false;
         drawerPinnedOpen = false;
-        updateHostPosition();
+        applyFontTokens();
+        measureRightWhitespace();
         updateDocumentTitleBadge();
         render();
       });
@@ -1666,12 +1783,12 @@
 
     if (chrome && chrome.runtime && chrome.runtime.onMessage) {
       chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-        if (!message || typeof message !== 'object') return false;
+        if (!message || typeof message !== 'object') return;
 
         if (message.type === 'AGY_NAVIGATE' && message.cascadeId) {
           navigateToCascade(message.cascadeId, 'completed');
           sendResponse({ ok: true });
-          return false;
+          return;
         }
 
         if (message.type === 'AGY_TRIGGER_TEST_NOTIFICATION') {
@@ -1680,17 +1797,15 @@
             requests[0] ||
             completed[0] || {
               cascadeId: currentCascadeId || '68fffb43-3736-4838-8f9d-207ee00356a1',
-              title: 'Refactor SQLite connection pooling',
+              title: 'Allow reading this URL?',
               projectLabel: 'core-backend',
-              waitingLabel: 'Command approval',
-              waitingDetail: 'pnpm test --filter @core/db'
+              waitingLabel: 'URL permission',
+              waitingDetail: 'https://docs.antigravity.google/api/cascades'
             };
           dispatchNotification(sample, 'request');
           sendResponse({ ok: true });
-          return false;
+          return;
         }
-
-        return false;
       });
     }
 

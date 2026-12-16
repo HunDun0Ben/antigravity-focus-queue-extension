@@ -145,18 +145,25 @@
     }
 
     const reqInteraction = step.requestedInteraction || {};
-    const interactionCase =
-      (reqInteraction.interaction && reqInteraction.interaction.case) ||
-      reqInteraction.case ||
-      '';
+    const interactionObj = reqInteraction.interaction || {};
+    const interactionCase = String(interactionObj.case || reqInteraction.case || '').toLowerCase();
+    const interactionVal = interactionObj.value || {};
 
     const toolCall =
       step.toolCall ||
       (step.metadata && step.metadata.toolCall) ||
-      (reqInteraction.interaction && reqInteraction.interaction.value && reqInteraction.interaction.value.toolCall) ||
+      interactionVal.toolCall ||
       {};
 
-    const rawToolName = String(toolCall.name || step.toolName || step.type || '').toLowerCase();
+    const rawToolName = String(
+      toolCall.name ||
+        step.toolName ||
+        step.actionName ||
+        interactionVal.toolName ||
+        interactionVal.permissionType ||
+        step.type ||
+        ''
+    ).toLowerCase();
 
     // Extract concise detail when safely present
     let detail = '';
@@ -165,11 +172,22 @@
       detail =
         args.CommandLine ||
         args.command ||
+        args.Url ||
+        args.url ||
         args.TargetFile ||
         args.AbsolutePath ||
         args.path ||
         args.question ||
         '';
+    }
+    if (!detail && typeof interactionVal.url === 'string') {
+      detail = interactionVal.url;
+    }
+    if (!detail && typeof interactionVal.title === 'string') {
+      detail = interactionVal.title;
+    }
+    if (!detail && typeof interactionVal.message === 'string') {
+      detail = interactionVal.message;
     }
     if (!detail && typeof step.summary === 'string') {
       detail = step.summary;
@@ -178,6 +196,18 @@
       detail = reqInteraction.prompt;
     }
     detail = String(detail || '').trim().slice(0, 120);
+
+    const promptHint = [
+      rawToolName,
+      interactionCase,
+      detail,
+      typeof reqInteraction.prompt === 'string' ? reqInteraction.prompt : '',
+      typeof interactionVal.title === 'string' ? interactionVal.title : '',
+      typeof interactionVal.description === 'string' ? interactionVal.description : '',
+      typeof step.summary === 'string' ? step.summary : ''
+    ]
+      .join(' ')
+      .toLowerCase();
 
     if (
       rawToolName.includes('run_command') ||
@@ -208,8 +238,25 @@
       return { type: 'question', label: 'Question', detail };
     }
 
-    if (interactionCase === 'permission') {
-      return { type: 'interaction', label: 'Permission required', detail };
+    // URL / Web fetch permissions (e.g. "Allow reading this URL?", read_url, fetch, web)
+    const isUrlOrWeb =
+      rawToolName.includes('read_url') ||
+      rawToolName.includes('url') ||
+      rawToolName.includes('fetch') ||
+      rawToolName.includes('web') ||
+      /\b(url|https?:\/\/|read_url|web\s?page|fetch)\b/i.test(promptHint);
+
+    if (isUrlOrWeb) {
+      return { type: 'permission', label: 'URL permission', detail };
+    }
+
+    // General permission interaction
+    if (
+      interactionCase === 'permission' ||
+      rawToolName.includes('permission') ||
+      /\b(allow|permission|approve|authorize)\b/i.test(promptHint)
+    ) {
+      return { type: 'permission', label: 'Permission required', detail };
     }
 
     return { type: 'interaction', label: 'Action required', detail };

@@ -116,13 +116,13 @@ export function createInitialConversations(): SimConversation[] {
       cascadeId: 'c18e90b3-14aa-4d21-8c77-99e018fa3312',
       projectId: 'proj-ui',
       projectLabel: 'console-web',
-      title: 'Update OAuth callback CORS headers',
+      title: 'Verify OAuth callback spec docs',
       status: 'IDLE',
       pendingAction: {
-        type: 'file',
-        label: 'File permission',
-        detail: 'src/middleware/cors-policy.ts',
-        prompt: 'Allow write access outside workspace root to update shared CORS middleware?'
+        type: 'permission',
+        label: 'URL permission',
+        detail: 'https://docs.antigravity.google/auth/oauth-callbacks',
+        prompt: 'Allow reading this URL to cross-check allowed redirect origins?'
       },
       lastModifiedMs: now - 2 * 60_000,
       lastUserViewMs: now - 19 * 60_000,
@@ -131,13 +131,13 @@ export function createInitialConversations(): SimConversation[] {
         {
           id: 'm-7',
           role: 'user',
-          text: 'Tighten allowed origins for the preview OAuth callback route and keep credentials enabled for trusted preview subdomains.',
+          text: 'Tighten allowed origins for the preview OAuth callback route and verify against the latest Antigravity spec.',
           timestamp: '12:14 PM'
         },
         {
           id: 'm-8',
           role: 'agent',
-          text: 'Prepared strict origin matcher regex and unit tests. Waiting on file write approval for `src/middleware/cors-policy.ts`.',
+          text: 'Prepared strict origin matcher regex. Waiting for permission to read the upstream OAuth documentation URL.',
           timestamp: '12:30 PM'
         }
       ]
@@ -199,7 +199,7 @@ export const EXTRA_STRESS_TEMPLATES: Array<{
   projectId: string;
   projectLabel: string;
   title: string;
-  pendingType: 'command' | 'file' | 'question' | 'interaction';
+  pendingType: 'command' | 'file' | 'question' | 'permission' | 'interaction';
   pendingLabel: string;
   pendingDetail: string;
   pendingPrompt: string;
@@ -234,11 +234,11 @@ export const EXTRA_STRESS_TEMPLATES: Array<{
   {
     projectId: 'proj-hub',
     projectLabel: 'antigravity-hub',
-    title: 'Audit CSRF refresh race condition',
-    pendingType: 'command',
-    pendingLabel: 'Command approval',
-    pendingDetail: 'vitest run tests/auth/csrf-refresh.spec.ts',
-    pendingPrompt: 'Execute concurrent 401 token refresh test suite?'
+    title: 'Fetch RFC 9110 caching headers guide',
+    pendingType: 'permission',
+    pendingLabel: 'URL permission',
+    pendingDetail: 'https://httpwg.org/specs/rfc9110.html',
+    pendingPrompt: 'Allow reading this URL to validate cache-control directives?'
   },
   {
     projectId: 'proj-payments',

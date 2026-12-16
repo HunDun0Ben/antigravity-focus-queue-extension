@@ -39,6 +39,22 @@ async function writeNotifMap(map) {
   }
 }
 
+function sendTabMessageSafe(tabId, message) {
+  return new Promise((resolve) => {
+    try {
+      chrome.tabs.sendMessage(tabId, message, (response) => {
+        if (chrome.runtime.lastError) {
+          resolve(null);
+          return;
+        }
+        resolve(response || null);
+      });
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
 async function createSmartNotification(payload, sender) {
   const {
     cascadeId,
@@ -53,11 +69,18 @@ async function createSmartNotification(payload, sender) {
 
   const tabId = sender && sender.tab ? sender.tab.id : undefined;
   const windowId = sender && sender.tab ? sender.tab.windowId : undefined;
-  const safeOrigin = origin || (sender && sender.url ? new URL(sender.url).origin : 'http://localhost:4400');
+  let safeOrigin = origin;
+  if (!safeOrigin && sender && sender.url) {
+    try {
+      safeOrigin = new URL(sender.url).origin;
+    } catch {
+      safeOrigin = 'http://localhost:4400';
+    }
+  }
+  if (!safeOrigin) safeOrigin = 'http://localhost:4400';
 
   const map = await readNotifMap();
 
-  // Clear older notification for the same cascadeId + kind to prevent stacking noise
   for (const [existingId, meta] of Object.entries(map)) {
     if (meta && meta.cascadeId === cascadeId && meta.kind === kind) {
       try {
@@ -84,11 +107,14 @@ async function createSmartNotification(payload, sender) {
   }
 
   await new Promise((resolve) => {
-    chrome.notifications.create(notificationId, options, () => {
-      // Read lastError to avoid unchecked runtime errors
-      void chrome.runtime.lastError;
+    try {
+      chrome.notifications.create(notificationId, options, () => {
+        void chrome.runtime.lastError;
+        resolve();
+      });
+    } catch {
       resolve();
-    });
+    }
   });
 
   map[notificationId] = {
@@ -105,7 +131,7 @@ async function createSmartNotification(payload, sender) {
 }
 
 async function clearCascadeNotifications(cascadeId) {
-  if (!cascadeId) return;
+  if (!cascadeId) return { ok: true };
   const map = await readNotifMap();
   let changed = false;
   for (const [id, meta] of Object.entries(map)) {
@@ -122,6 +148,7 @@ async function clearCascadeNotifications(cascadeId) {
   if (changed) {
     await writeNotifMap(map);
   }
+  return { ok: true };
 }
 
 async function focusAndNavigateTab(tab, origin, cascadeId) {
@@ -135,22 +162,22 @@ async function focusAndNavigateTab(tab, origin, cascadeId) {
     // Continue to navigation attempt
   }
 
-  try {
-    const response = await chrome.tabs.sendMessage(tab.id, {
-      type: 'AGY_NAVIGATE',
-      cascadeId
-    });
-    if (response && response.ok) {
-      return;
-    }
-  } catch {
-    // Content script unreachable; fall back to direct tab URL update
+  const response = await sendTabMessageSafe(tab.id, {
+    type: 'AGY_NAVIGATE',
+    cascadeId
+  });
+  if (response && response.ok) {
+    return;
   }
 
   try {
     await chrome.tabs.update(tab.id, { url: targetUrl, active: true });
   } catch {
-    await chrome.tabs.create({ url: targetUrl, active: true });
+    try {
+      await chrome.tabs.create({ url: targetUrl, active: true });
+    } catch {
+      // Ignore
+    }
   }
 }
 
@@ -172,7 +199,6 @@ chrome.notifications.onClicked.addListener(async (notificationId) => {
   const { tabId, origin, cascadeId } = meta;
   const targetUrl = `${origin}/c/${encodeURIComponent(cascadeId)}`;
 
-  // 1. Try the original tab where the notification originated
   if (typeof tabId === 'number') {
     try {
       const existingTab = await chrome.tabs.get(tabId);
@@ -185,7 +211,6 @@ chrome.notifications.onClicked.addListener(async (notificationId) => {
     }
   }
 
-  // 2. Look for another open tab with the same origin
   try {
     const matchingTabs = await chrome.tabs.query({ url: `${origin}/*` });
     if (matchingTabs && matchingTabs.length > 0) {
@@ -196,7 +221,6 @@ chrome.notifications.onClicked.addListener(async (notificationId) => {
     // Ignore query failure
   }
 
-  // 3. Open a fresh tab directly to the conversation URL
   try {
     await chrome.tabs.create({ url: targetUrl, active: true });
   } catch {
@@ -213,21 +237,35 @@ chrome.notifications.onClosed.addListener(async (notificationId) => {
 });
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  if (!message || typeof message !== 'object') return false;
+  if (!message || typeof message !== 'object') return;
+
+  const respondAsync = (promise) => {
+    let sent = false;
+    const safeRespond = (val) => {
+      if (sent) return;
+      sent = true;
+      try {
+        sendResponse(val);
+      } catch {
+        // Channel already closed
+      }
+    };
+
+    Promise.resolve(promise)
+      .then((res) => safeRespond(res || { ok: true }))
+      .catch((err) => safeRespond({ ok: false, error: String(err) }))
+      .finally(() => safeRespond({ ok: false }));
+  };
 
   if (message.type === 'AGY_NOTIFY') {
-    createSmartNotification(message.payload, sender)
-      .then((res) => sendResponse(res))
-      .catch((err) => sendResponse({ ok: false, error: String(err) }));
+    respondAsync(createSmartNotification(message.payload, sender));
     return true;
   }
 
   if (message.type === 'AGY_CLEAR_CASCADE_NOTIFICATIONS') {
-    clearCascadeNotifications(message.cascadeId)
-      .then(() => sendResponse({ ok: true }))
-      .catch(() => sendResponse({ ok: false }));
+    respondAsync(clearCascadeNotifications(message.cascadeId));
     return true;
   }
 
-  return false;
+  // Return undefined for non-matching messages so Chrome never waits for an async response
 });

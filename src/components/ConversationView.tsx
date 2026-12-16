@@ -3,6 +3,7 @@ import {
   Check,
   FileCode2,
   HelpCircle,
+  Lock,
   PanelRight,
   Send,
   ShieldAlert,
@@ -48,7 +49,9 @@ export function ConversationView({
         ? FileCode2
         : pending?.type === 'question'
           ? HelpCircle
-          : ShieldAlert;
+          : pending?.type === 'permission'
+            ? Lock
+            : ShieldAlert;
 
   return (
     <main

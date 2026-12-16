@@ -35,6 +35,7 @@ const DEFAULT_SETTINGS: FocusQueueSettings = {
   unreadBootstrapHours: 2,
   verticalAnchor: 'middle',
   railMode: 'auto',
+  fontSize: 'normal',
   manualCollapsed: false
 };
 

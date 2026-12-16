@@ -2,17 +2,83 @@
  * Simulator Shadow DOM Focus Queue Runtime (focusQueueMount.ts)
  *
  * Mirrors extension/content.js 1:1 inside a genuine Shadow DOM root:
- *   - Wide (>= 188px): 156px borderless margin strip (card reveals gently on hover)
- *   - Medium (64..187px or Micro mode): 38px micro icon-dot rail (hover expands leftward to 168px list)
- *   - Narrow / Aux open / Collapsed (< 64px): 26px edge-docked vertical ear at the exact same vertical anchor
+ *   - Configurable Font Size presets (Compact / Normal default / Large)
+ *   - 3-stage hybrid layout (Borderless margin strip / Micro icon-dot rail / Edge-docked vertical ear)
+ *   - Hides redundant top counter row when queue has only 1 item (hover collapse button on the single row)
+ *   - Crisp lock icon for URL & general permissions
  */
 
-import type { EffectiveStage, FocusQueueSettings, NormalizedSummary } from './types';
+import type {
+  EffectiveStage,
+  FocusQueueSettings,
+  FontSizePreset,
+  NormalizedSummary
+} from './types';
 
-const WIDE_MIN_RIGHT_PX = 188;
 const MEDIUM_MIN_RIGHT_PX = 64;
 const HOVER_CLOSE_DELAY_MS = 180;
 const TITLE_PREFIX_RE = /^\[(?:!\d+(?:\s*·\s*✓\d+)?|✓\d+)\]\s*/;
+
+const FONT_PRESETS: Record<
+  FontSizePreset,
+  {
+    rowFont: string;
+    rowHeight: string;
+    metaFont: string;
+    tipTitle: string;
+    tipMeta: string;
+    earFont: string;
+    stripWidth: string;
+    drawerWidth: string;
+    microWidth: string;
+    iconSize: number;
+    microIconSize: number;
+    wideMinRightPx: number;
+  }
+> = {
+  compact: {
+    rowFont: '13px',
+    rowHeight: '28px',
+    metaFont: '11.5px',
+    tipTitle: '13.5px',
+    tipMeta: '12px',
+    earFont: '11.5px',
+    stripWidth: '156px',
+    drawerWidth: '172px',
+    microWidth: '38px',
+    iconSize: 12,
+    microIconSize: 13,
+    wideMinRightPx: 188
+  },
+  normal: {
+    rowFont: '14px',
+    rowHeight: '31px',
+    metaFont: '12.5px',
+    tipTitle: '14.5px',
+    tipMeta: '12.5px',
+    earFont: '12px',
+    stripWidth: '172px',
+    drawerWidth: '188px',
+    microWidth: '40px',
+    iconSize: 13,
+    microIconSize: 14,
+    wideMinRightPx: 204
+  },
+  large: {
+    rowFont: '15.5px',
+    rowHeight: '34px',
+    metaFont: '13px',
+    tipTitle: '16px',
+    tipMeta: '13px',
+    earFont: '12.5px',
+    stripWidth: '188px',
+    drawerWidth: '204px',
+    microWidth: '42px',
+    iconSize: 14,
+    microIconSize: 15,
+    wideMinRightPx: 220
+  }
+};
 
 const THEME_FALLBACKS = {
   light: {
@@ -100,7 +166,7 @@ function formatRelativeTime(ms: number): string {
   return `${Math.floor(diffHr / 24)}d ago`;
 }
 
-function getTypeIconSvg(type: string | null, size = 12): string {
+function getTypeIconSvg(type: string | null, size = 13): string {
   switch (type) {
     case 'command':
       return `<svg viewBox="0 0 16 16" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 5 7 8 4 11"></polyline><line x1="8.5" y1="11" x2="12.5" y2="11"></line></svg>`;
@@ -108,6 +174,9 @@ function getTypeIconSvg(type: string | null, size = 12): string {
       return `<svg viewBox="0 0 16 16" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 2H4.5A1.5 1.5 0 0 0 3 3.5v9A1.5 1.5 0 0 0 4.5 14h7a1.5 1.5 0 0 0 1.5-1.5V5.5L9.5 2Z"></path><polyline points="9.5 2 9.5 5.5 13 5.5"></polyline></svg>`;
     case 'question':
       return `<svg viewBox="0 0 16 16" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"></circle><path d="M6.4 6.2a1.7 1.7 0 0 1 3.3.55c0 1.15-1.7 1.45-1.7 2.4"></path><circle cx="8" cy="11.5" r="0.65" fill="currentColor" stroke="none"></circle></svg>`;
+    case 'permission':
+    case 'url':
+      return `<svg viewBox="0 0 16 16" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="7" width="9" height="6.5" rx="1.5"></rect><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"></path></svg>`;
     default:
       return `<svg viewBox="0 0 16 16" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"></circle><line x1="8" y1="5" x2="8" y2="8.5"></line><circle cx="8" cy="11.2" r="0.65" fill="currentColor" stroke="none"></circle></svg>`;
   }
@@ -139,6 +208,8 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
   let lastEffectiveStage: 'strip' | 'micro' | 'ear' = 'strip';
   const cleanBaseTitle = 'Antigravity — Web UI';
 
+  const getFontPreset = () => FONT_PRESETS[settings.fontSize] || FONT_PRESETS.normal;
+
   const getVerticalAnchorTopCss = () => {
     switch (settings.verticalAnchor) {
       case 'top':
@@ -161,7 +232,7 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
     if (settings.railMode === 'expanded') {
       return 'strip';
     }
-    return availableRightPx >= WIDE_MIN_RIGHT_PX ? 'strip' : 'micro';
+    return availableRightPx >= getFontPreset().wideMinRightPx ? 'strip' : 'micro';
   };
 
   const hostEl = document.createElement('div');
@@ -172,6 +243,19 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
   hostEl.style.zIndex = '45';
   hostEl.style.pointerEvents = 'none';
 
+  const applyFontTokens = () => {
+    const p = getFontPreset();
+    hostEl.style.setProperty('--fq-row-font', p.rowFont);
+    hostEl.style.setProperty('--fq-row-h', p.rowHeight);
+    hostEl.style.setProperty('--fq-meta-font', p.metaFont);
+    hostEl.style.setProperty('--fq-tip-title', p.tipTitle);
+    hostEl.style.setProperty('--fq-tip-meta', p.tipMeta);
+    hostEl.style.setProperty('--fq-ear-font', p.earFont);
+    hostEl.style.setProperty('--fq-strip-w', p.stripWidth);
+    hostEl.style.setProperty('--fq-drawer-w', p.drawerWidth);
+    hostEl.style.setProperty('--fq-micro-w', p.microWidth);
+  };
+
   const shadowRoot = hostEl.attachShadow({ mode: 'open' });
   const styleEl = document.createElement('style');
   styleEl.textContent = `
@@ -179,7 +263,7 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
       all: initial;
       font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
       color: var(--foreground);
-      font-size: 13px;
+      font-size: var(--fq-row-font, 14px);
       line-height: 1.3;
       -webkit-font-smoothing: antialiased;
     }
@@ -191,9 +275,9 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
       pointer-events: auto;
     }
 
-    /* Stage 1: Option 1 Borderless Margin Strip (156px) */
+    /* Stage 1: Borderless Margin Strip */
     .fq-strip {
-      width: 156px;
+      width: var(--fq-strip-w, 172px);
       background: transparent;
       border: 1px solid transparent;
       border-radius: 10px;
@@ -229,9 +313,9 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
       display: flex;
       align-items: center;
       justify-content: space-between;
-      height: 20px;
+      height: 22px;
       padding: 0 5px 2px;
-      font-size: 11.5px;
+      font-size: var(--fq-meta-font, 12.5px);
       font-weight: 600;
       color: var(--muted-foreground);
       font-variant-numeric: tabular-nums;
@@ -255,7 +339,7 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
     .fq-check-glyph {
       color: var(--success);
       font-weight: 700;
-      font-size: 11px;
+      font-size: 11.5px;
     }
 
     .fq-summary-actions {
@@ -277,15 +361,19 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
       justify-content: center;
       cursor: pointer;
       padding: 0;
+      flex-shrink: 0;
       transition: opacity 140ms ease, background-color 140ms ease, color 140ms ease;
     }
 
-    .fq-strip .fq-collapse-hover { opacity: 0; }
+    .fq-strip .fq-collapse-hover,
+    .fq-row .fq-row-inline-action { opacity: 0; }
     .fq-strip:hover .fq-collapse-hover,
-    .fq-strip:focus-within .fq-collapse-hover { opacity: 1; }
+    .fq-strip:focus-within .fq-collapse-hover,
+    .fq-row:hover .fq-row-inline-action,
+    .fq-row:focus-within .fq-row-inline-action { opacity: 1; }
 
     .fq-icon-btn:hover {
-      background: var(--muted);
+      background: color-mix(in srgb, var(--foreground) 10%, transparent);
       color: var(--foreground);
     }
 
@@ -307,14 +395,14 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
       align-items: center;
       gap: 6px;
       width: 100%;
-      height: 28px;
+      height: var(--fq-row-h, 31px);
       padding: 0 5px;
       border: none;
       border-radius: 6px;
       background: transparent;
       color: var(--foreground);
       font-family: inherit;
-      font-size: 13px;
+      font-size: var(--fq-row-font, 14px);
       line-height: 1.3;
       text-align: left;
       cursor: pointer;
@@ -365,9 +453,16 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      font-size: 13px;
+      font-size: var(--fq-row-font, 14px);
       font-weight: 500;
       line-height: 1.3;
+    }
+
+    .fq-row-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 1px;
+      flex-shrink: 0;
     }
 
     .fq-dismiss {
@@ -375,8 +470,8 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
       border: none;
       background: transparent;
       color: var(--muted-foreground);
-      width: 18px;
-      height: 18px;
+      width: 19px;
+      height: 19px;
       border-radius: 4px;
       display: inline-flex;
       align-items: center;
@@ -404,7 +499,7 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
       background: transparent;
       color: var(--muted-foreground);
       font-family: inherit;
-      font-size: 11.5px;
+      font-size: var(--fq-meta-font, 12.5px);
       font-weight: 500;
       text-align: left;
       padding: 3px 6px;
@@ -420,16 +515,16 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
 
     .fq-footer {
       padding: 4px 5px 1px;
-      font-size: 11.5px;
+      font-size: var(--fq-meta-font, 12.5px);
       color: var(--muted-foreground);
       font-variant-numeric: tabular-nums;
       display: flex;
       align-items: center;
     }
 
-    /* Stage 2: Option 3 Micro Icon-Dot Rail (38px) */
+    /* Stage 2: Micro Icon-Dot Rail */
     .fq-micro {
-      width: 38px;
+      width: var(--fq-micro-w, 40px);
       padding: 6px 4px;
       border-radius: 10px;
       display: flex;
@@ -446,8 +541,8 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
     }
 
     .fq-micro-pill {
-      width: 28px;
-      height: 26px;
+      width: 30px;
+      height: 28px;
       border-radius: 7px;
       display: inline-flex;
       align-items: center;
@@ -463,7 +558,7 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
     }
 
     .fq-micro-pill.is-done {
-      height: 22px;
+      height: 24px;
       background: color-mix(in srgb, var(--success) 12%, transparent);
       color: var(--success);
     }
@@ -473,7 +568,7 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
     }
 
     .fq-micro-more {
-      font-size: 10.5px;
+      font-size: 11px;
       font-weight: 600;
       color: var(--muted-foreground);
       font-variant-numeric: tabular-nums;
@@ -488,14 +583,14 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
     }
 
     .fq-micro-run {
-      font-size: 11px;
+      font-size: 11.5px;
       font-weight: 500;
       color: var(--muted-foreground);
       font-variant-numeric: tabular-nums;
       padding-top: 2px;
     }
 
-    /* Stage 3: Edge-Docked Vertical Ear (26px) */
+    /* Stage 3: Edge-Docked Vertical Ear */
     .fq-ear {
       appearance: none;
       width: 26px;
@@ -508,7 +603,7 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
       border-right: none;
       color: var(--foreground);
       font-family: inherit;
-      font-size: 11.5px;
+      font-size: var(--fq-ear-font, 12px);
       font-weight: 600;
       font-variant-numeric: tabular-nums;
       cursor: pointer;
@@ -534,17 +629,17 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
     }
 
     .fq-ear-run {
-      font-size: 10.5px;
+      font-size: 11px;
       font-weight: 500;
       color: var(--muted-foreground);
     }
 
-    /* Shared Floating Expanded Drawer (168px) */
+    /* Shared Floating Expanded Drawer */
     .fq-drawer {
       position: absolute;
       top: 0;
       right: 0;
-      width: 168px;
+      width: var(--fq-drawer-w, 188px);
       background: color-mix(in srgb, var(--card) 97%, transparent);
       backdrop-filter: blur(10px);
       -webkit-backdrop-filter: blur(10px);
@@ -580,10 +675,10 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
       pointer-events: auto;
     }
 
-    /* Left Hover Detail Popover (13.5px title, 12px metadata) */
+    /* Left Hover Detail Popover */
     .fq-tooltip {
       position: absolute;
-      width: 260px;
+      width: 272px;
       background: var(--card);
       color: var(--foreground);
       border: 1px solid var(--card-border, var(--border));
@@ -600,7 +695,7 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
     .fq-tooltip.is-visible { display: flex; }
 
     .fq-tip-title {
-      font-size: 13.5px;
+      font-size: var(--fq-tip-title, 14.5px);
       font-weight: 600;
       line-height: 1.35;
       color: var(--foreground);
@@ -608,7 +703,7 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
     }
 
     .fq-tip-meta {
-      font-size: 12px;
+      font-size: var(--fq-tip-meta, 12.5px);
       color: var(--muted-foreground);
       display: flex;
       align-items: center;
@@ -618,7 +713,7 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
     }
 
     .fq-tip-reason {
-      font-size: 12px;
+      font-size: var(--fq-tip-meta, 12.5px);
       font-weight: 500;
       color: var(--warning);
       display: flex;
@@ -628,7 +723,7 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
 
     .fq-tip-detail {
       font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 11px;
+      font-size: 11.5px;
       color: var(--muted-foreground);
       background: var(--muted);
       border-radius: 5px;
@@ -649,6 +744,7 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
   shadowRoot.appendChild(containerEl);
   shadowRoot.appendChild(tooltipEl);
   options.stageEl.appendChild(hostEl);
+  applyFontTokens();
 
   function syncThemeTokens() {
     const body = document.body;
@@ -671,14 +767,16 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
   }
 
   function showTooltip(record: NormalizedSummary, rowEl: Element) {
+    const preset = getFontPreset();
     const metaParts: string[] = [];
     if (record.projectLabel) metaParts.push(escapeHtml(record.projectLabel));
     metaParts.push(escapeHtml(formatRelativeTime(record.lastModifiedMs)));
 
     const reasonHtml = record.isPending
-      ? `<div class="fq-tip-reason">${getTypeIconSvg(record.waitingType, 12)}<span>${escapeHtml(
-          record.waitingLabel || 'Action required'
-        )}</span></div>`
+      ? `<div class="fq-tip-reason">${getTypeIconSvg(
+          record.waitingType,
+          preset.iconSize
+        )}<span>${escapeHtml(record.waitingLabel || 'Action required')}</span></div>`
       : '';
 
     const detailHtml =
@@ -698,7 +796,7 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
     const rowRect = rowEl.getBoundingClientRect();
     const hostRect = hostEl.getBoundingClientRect();
     const scale = stageScale || 1;
-    const tipWidth = 260;
+    const tipWidth = 272;
     const relTop = Math.max(-8, Math.round((rowRect.top - hostRect.top) / scale) - 4);
     const relLeft = Math.round((rowRect.left - hostRect.left) / scale) - tipWidth - 10;
 
@@ -789,26 +887,54 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
     options.onMetricsChange?.({ availableRightPx, mode });
   }
 
-  function buildRowsHtml(kind: 'requests' | 'completed', items: NormalizedSummary[]) {
+  function buildStageActionButtonHtml(stage: 'strip' | 'micro' | 'ear', extraClass: string) {
+    const canRestoreDesktop =
+      stage === 'ear' && settings.manualCollapsed && availableRightPx >= MEDIUM_MIN_RIGHT_PX;
+    const cls = extraClass ? ` ${extraClass}` : '';
+
+    if (canRestoreDesktop) {
+      return `<button type="button" class="fq-icon-btn${cls}" data-action="expand-rail" title="Restore margin rail" aria-label="Restore margin rail">
+        <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><polyline points="10 4 6 8 10 12"></polyline></svg>
+      </button>`;
+    }
+    if (stage === 'ear') {
+      return `<button type="button" class="fq-icon-btn${cls}" data-action="close-drawer" title="Close" aria-label="Close">×</button>`;
+    }
+    return `<button type="button" class="fq-icon-btn${cls}" data-action="collapse-rail" title="Dock to right edge" aria-label="Dock to right edge">
+      <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><line x1="4" y1="8" x2="12" y2="8"></line></svg>
+    </button>`;
+  }
+
+  function buildRowsHtml(
+    kind: 'requests' | 'completed',
+    items: NormalizedSummary[],
+    inlineActionHtml: string
+  ) {
     if (!items.length) return '';
     const isReq = kind === 'requests';
+    const preset = getFontPreset();
     const maxCap = Math.max(2, Math.min(6, Number(settings.maxVisiblePerSection) || 3));
     const isExpanded = expandedSections[kind];
     const visible = isExpanded ? items : items.slice(0, maxCap);
     const hiddenCount = items.length - visible.length;
 
     const rowsHtml = visible
-      .map((item) => {
+      .map((item, idx) => {
         const activeClass = currentCascadeId === item.cascadeId ? ' is-active' : '';
         const dotClass = isReq ? 'is-request' : 'is-completed';
         const iconHtml = isReq
-          ? `<span class="fq-type-icon">${getTypeIconSvg(item.waitingType, 12)}</span>`
+          ? `<span class="fq-type-icon">${getTypeIconSvg(item.waitingType, preset.iconSize)}</span>`
           : '';
         const dismissHtml = !isReq
           ? `<button type="button" class="fq-dismiss" data-dismiss="${escapeHtml(
               item.cascadeId
             )}" aria-label="Dismiss completed task" title="Dismiss">×</button>`
           : '';
+        const rowCollapseHtml = idx === 0 && inlineActionHtml ? inlineActionHtml : '';
+        const actionsWrap =
+          dismissHtml || rowCollapseHtml
+            ? `<span class="fq-row-actions">${dismissHtml}${rowCollapseHtml}</span>`
+            : '';
 
         return `
           <div class="fq-row${activeClass}" role="button" tabindex="0" data-cascade-id="${escapeHtml(
@@ -817,7 +943,7 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
             <span class="fq-dot ${dotClass}" aria-hidden="true"></span>
             ${iconHtml}
             <span class="fq-row-title">${escapeHtml(item.title)}</span>
-            ${dismissHtml}
+            ${actionsWrap}
           </div>
         `;
       })
@@ -839,53 +965,61 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
     runningCount: number,
     stage: 'strip' | 'micro' | 'ear'
   ) {
-    const segs: string[] = [];
-    if (requests.length > 0) {
-      segs.push(
-        `<span class="fq-count-seg"><span class="fq-dot is-request" aria-hidden="true"></span><span>${requests.length}</span></span>`
+    const totalItems = requests.length + completed.length;
+    const showSummaryRow = totalItems >= 2 || (totalItems === 0 && runningCount > 0);
+
+    let summaryHtml = '';
+    let inlineReqAction = '';
+    let inlineCompAction = '';
+
+    if (showSummaryRow) {
+      const segs: string[] = [];
+      if (requests.length > 0) {
+        segs.push(
+          `<span class="fq-count-seg"><span class="fq-dot is-request" aria-hidden="true"></span><span>${requests.length}</span></span>`
+        );
+      }
+      if (completed.length > 0) {
+        segs.push(
+          `<span class="fq-count-seg"><span class="fq-check-glyph" aria-hidden="true">✓</span><span>${completed.length}</span></span>`
+        );
+      }
+      if (segs.length === 0 && runningCount > 0) {
+        segs.push(`<span class="fq-count-seg">${runningCount} running</span>`);
+      }
+
+      const actionBtn = buildStageActionButtonHtml(
+        stage,
+        stage === 'strip' ? 'fq-collapse-hover' : ''
       );
-    }
-    if (completed.length > 0) {
-      segs.push(
-        `<span class="fq-count-seg"><span class="fq-check-glyph" aria-hidden="true">✓</span><span>${completed.length}</span></span>`
-      );
-    }
-    if (segs.length === 0 && runningCount > 0) {
-      segs.push(`<span class="fq-count-seg">${runningCount} running</span>`);
+
+      summaryHtml = `
+        <div class="fq-summary">
+          <span class="fq-summary-counts">${segs.join(
+            '<span class="fq-count-sep" aria-hidden="true">·</span>'
+          )}</span>
+          <span class="fq-summary-actions">${actionBtn}</span>
+        </div>
+      `;
+    } else if (totalItems === 1) {
+      const inlineBtn = buildStageActionButtonHtml(stage, 'fq-row-inline-action');
+      if (requests.length === 1) {
+        inlineReqAction = inlineBtn;
+      } else {
+        inlineCompAction = inlineBtn;
+      }
     }
 
-    const canRestoreDesktop =
-      stage === 'ear' && settings.manualCollapsed && availableRightPx >= MEDIUM_MIN_RIGHT_PX;
-
-    let actionBtn = '';
-    if (canRestoreDesktop) {
-      actionBtn = `<button type="button" class="fq-icon-btn" data-action="expand-rail" title="Restore margin rail" aria-label="Restore margin rail">
-        <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><polyline points="10 4 6 8 10 12"></polyline></svg>
-      </button>`;
-    } else if (stage === 'ear') {
-      actionBtn = `<button type="button" class="fq-icon-btn" data-action="close-drawer" title="Close" aria-label="Close">×</button>`;
-    } else {
-      const hoverCls = stage === 'strip' ? ' fq-collapse-hover' : '';
-      actionBtn = `<button type="button" class="fq-icon-btn${hoverCls}" data-action="collapse-rail" title="Dock to right edge" aria-label="Dock to right edge">
-        <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><line x1="4" y1="8" x2="12" y2="8"></line></svg>
-      </button>`;
-    }
-
-    const reqHtml = buildRowsHtml('requests', requests);
-    const compHtml = buildRowsHtml('completed', completed);
+    const reqHtml = buildRowsHtml('requests', requests, inlineReqAction);
+    const compHtml = buildRowsHtml('completed', completed, inlineCompAction);
     const dividerHtml = reqHtml && compHtml ? '<div class="fq-divider"></div>' : '';
     const footerHtml =
-      runningCount > 0 && (requests.length > 0 || completed.length > 0)
+      runningCount > 0 && totalItems > 0
         ? `<div class="fq-footer"><span>${runningCount} running</span></div>`
         : '';
 
     return `
-      <div class="fq-summary">
-        <span class="fq-summary-counts">${segs.join(
-          '<span class="fq-count-sep" aria-hidden="true">·</span>'
-        )}</span>
-        <span class="fq-summary-actions">${actionBtn}</span>
-      </div>
+      ${summaryHtml}
       ${reqHtml}
       ${dividerHtml}
       ${compHtml}
@@ -898,6 +1032,7 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
     completed: NormalizedSummary[],
     runningCount: number
   ) {
+    const preset = getFontPreset();
     const maxCap = Math.max(2, Math.min(6, Number(settings.maxVisiblePerSection) || 3));
     const visReq = requests.slice(0, maxCap);
     const hiddenReq = requests.length - visReq.length;
@@ -909,7 +1044,7 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
         const activeCls = currentCascadeId === item.cascadeId ? ' is-active' : '';
         return `<span class="fq-micro-pill is-req${activeCls}" title="${escapeHtml(
           item.title
-        )}">${getTypeIconSvg(item.waitingType, 13)}</span>`;
+        )}">${getTypeIconSvg(item.waitingType, preset.microIconSize)}</span>`;
       })
       .join('');
 
@@ -988,6 +1123,7 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
 
     const stage = getEffectiveStage();
     lastEffectiveStage = stage;
+    applyFontTokens();
     updateHostPosition();
 
     const isOpen = drawerHoverOpen || drawerPinnedOpen;
@@ -1015,7 +1151,6 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
       `;
     }
 
-    // Bind hover expansion for Micro & Ear
     if (stage === 'micro' || stage === 'ear') {
       containerEl.onmouseenter = () => openDrawerOnHover();
       containerEl.onmouseleave = () => scheduleDrawerHoverClose();
@@ -1098,7 +1233,7 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
 
       row.addEventListener('click', (e) => {
         const target = e.target as HTMLElement | null;
-        if (target?.closest?.('[data-dismiss]')) return;
+        if (target?.closest?.('[data-dismiss], [data-action]')) return;
         e.stopPropagation();
         handleSelect();
       });
@@ -1313,7 +1448,8 @@ export function mountShadowFocusQueue(options: FocusQueueMountOptions): FocusQue
       settings = { ...next };
       drawerHoverOpen = false;
       drawerPinnedOpen = false;
-      updateHostPosition();
+      applyFontTokens();
+      measureRightWhitespace();
       updateDocumentTitleBadge();
       render();
     },

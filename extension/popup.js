@@ -12,6 +12,7 @@ const DEFAULT_SETTINGS = {
   unreadBootstrapHours: 2,
   verticalAnchor: 'middle',
   railMode: 'auto',
+  fontSize: 'normal',
   mockMode: false,
   manualCollapsed: false
 };
@@ -19,6 +20,7 @@ const DEFAULT_SETTINGS = {
 const els = {
   railMode: document.getElementById('railMode'),
   verticalAnchor: document.getElementById('verticalAnchor'),
+  fontSize: document.getElementById('fontSize'),
   notifyOnCompleted: document.getElementById('notifyOnCompleted'),
   requestNotifyMode: document.getElementById('requestNotifyMode'),
   updateDocumentTitle: document.getElementById('updateDocumentTitle'),
@@ -54,11 +56,43 @@ async function saveSettings(patch) {
   return next;
 }
 
+function sendTabMessageSafe(tabId, message) {
+  return new Promise((resolve) => {
+    try {
+      chrome.tabs.sendMessage(tabId, message, (response) => {
+        if (chrome.runtime.lastError) {
+          resolve(null);
+          return;
+        }
+        resolve(response || null);
+      });
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+function sendRuntimeMessageSafe(message) {
+  return new Promise((resolve) => {
+    try {
+      chrome.runtime.sendMessage(message, (response) => {
+        if (chrome.runtime.lastError) {
+          resolve(null);
+          return;
+        }
+        resolve(response || null);
+      });
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
 async function sendToActiveTab(message) {
   try {
     const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tabs || !tabs[0] || typeof tabs[0].id !== 'number') return null;
-    return await chrome.tabs.sendMessage(tabs[0].id, message);
+    return await sendTabMessageSafe(tabs[0].id, message);
   } catch {
     return null;
   }
@@ -69,6 +103,7 @@ async function init() {
 
   els.railMode.value = settings.railMode || 'auto';
   els.verticalAnchor.value = settings.verticalAnchor || 'middle';
+  els.fontSize.value = settings.fontSize || 'normal';
   els.notifyOnCompleted.checked = Boolean(settings.notifyOnCompleted);
   els.requestNotifyMode.value = settings.requestNotifyMode || 'smart';
   els.updateDocumentTitle.checked = Boolean(settings.updateDocumentTitle);
@@ -86,6 +121,11 @@ async function init() {
   els.verticalAnchor.addEventListener('change', async () => {
     await saveSettings({ verticalAnchor: els.verticalAnchor.value });
     showStatus('Updated vertical anchor position.');
+  });
+
+  els.fontSize.addEventListener('change', async () => {
+    await saveSettings({ fontSize: els.fontSize.value });
+    showStatus('Updated font size on open tabs.');
   });
 
   els.notifyOnCompleted.addEventListener('change', async () => {
@@ -126,29 +166,35 @@ async function init() {
       return;
     }
 
-    try {
-      await chrome.runtime.sendMessage({
-        type: 'AGY_NOTIFY',
-        payload: {
-          cascadeId: '68fffb43-3736-4838-8f9d-207ee00356a1',
-          kind: 'request',
-          title: 'Command approval · Refactor SQLite pooling',
-          message: 'Agent wants to run: pnpm test --filter @core/db',
-          contextMessage: 'Antigravity Focus Queue (Test)',
-          origin: 'http://localhost:4400'
-        }
-      });
-      showStatus('Test notification sent via background worker.');
-    } catch {
-      showStatus('Unable to dispatch notification.');
-    }
+    const bgResp = await sendRuntimeMessageSafe({
+      type: 'AGY_NOTIFY',
+      payload: {
+        cascadeId: '68fffb43-3736-4838-8f9d-207ee00356a1',
+        kind: 'request',
+        title: 'URL permission · Allow reading this URL?',
+        message: 'https://docs.antigravity.google/api/cascades',
+        contextMessage: 'Antigravity Focus Queue (Test)',
+        origin: 'http://localhost:4400'
+      }
+    });
+    showStatus(
+      bgResp && bgResp.ok
+        ? 'Test notification sent via background worker.'
+        : 'Unable to dispatch notification.'
+    );
   });
 
   els.resetCollapseBtn.addEventListener('click', async () => {
     els.railMode.value = 'auto';
     els.verticalAnchor.value = 'middle';
-    await saveSettings({ manualCollapsed: false, railMode: 'auto', verticalAnchor: 'middle' });
-    showStatus('Restored default 3-stage Middle layout.');
+    els.fontSize.value = 'normal';
+    await saveSettings({
+      manualCollapsed: false,
+      railMode: 'auto',
+      verticalAnchor: 'middle',
+      fontSize: 'normal'
+    });
+    showStatus('Restored default layout & Normal font size.');
   });
 }
 
