@@ -1,8 +1,37 @@
+# Dependencies
 node_modules/
+
+# Build outputs & caches
 build/
 dist/
+dist-ssr/
 coverage/
-.DS_Store
+.vite/
+*.tsbuildinfo
+server.js
+
+# Chrome extension packages & signing keys
+*.crx
+*.pem
+*.zip
+
+# Logs
 *.log
+
+# Environment files
 .env*
 !.env.example
+*.local
+
+# Editor & IDE
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.suo
+*.swp
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
